@@ -29,11 +29,28 @@ from sklearn.metrics import davies_bouldin_score, silhouette_score
 # ============================================================
 JUDUL = "🔥 Pemetaan Tingkat Rawan Kebakaran Kelurahan di DKI Jakarta"
 SUBJUDUL = (
-    "Kelompok X — Data Mining [B] · Metode **K-Means Clustering** pada data "
+    "Kelompok X — Data Mining [KELAS] · Metode **K-Means Clustering** pada data "
     "kejadian kebakaran 2015–2023 (Satu Data Jakarta)"
 )
 
-DATA = Path(__file__).parent / "data"
+BASE = Path(__file__).parent
+WAJIB = ["FP-DM-DATASET-KEBAKARAN.csv", "data_kelurahan_bersih.csv", "data_kelurahan_scaled.csv"]
+
+
+def cari_berkas(nama):
+    """Cari file di folder data/, folder utama, atau subfolder mana pun (huruf besar/kecil diabaikan)."""
+    for p in (BASE / "data" / nama, BASE / nama):
+        if p.exists():
+            return p
+    for p in BASE.rglob("*"):
+        if p.is_file() and p.name.lower() == nama.lower():
+            return p
+    return None
+
+
+def baca_csv(nama, **kw):
+    return pd.read_csv(cari_berkas(nama), **kw)
+
 FITUR = ["LISTRIK", "GAS", "MEMBAKAR SAMPAH", "ROKOK", "LAINNYA", "TOTAL"]
 PENYEBAB = FITUR[:5]
 URUTAN = ["Rendah", "Sedang", "Tinggi"]
@@ -95,25 +112,25 @@ def tabel(df, **kw):
 # ============================================================
 @st.cache_data
 def muat_mentah():
-    return pd.read_csv(DATA / "FP-DM-DATASET-KEBAKARAN.csv")
+    return baca_csv("FP-DM-DATASET-KEBAKARAN.csv")
 
 
 @st.cache_data
 def muat_bersih():
-    return pd.read_csv(DATA / "data_kelurahan_bersih.csv", index_col=0)
+    return baca_csv("data_kelurahan_bersih.csv", index_col=0)
 
 
 @st.cache_data
 def muat_scaled():
-    return pd.read_csv(DATA / "data_kelurahan_scaled.csv", index_col=0)
+    return baca_csv("data_kelurahan_scaled.csv", index_col=0)
 
 
 @st.cache_data
 def muat_hasil():
     """Data bersih + kolom CLUSTER dan TINGKAT_RAWAN."""
     bersih, scaled = muat_bersih(), muat_scaled()
-    berkas = DATA / "hasil_clustering.csv"
-    if berkas.exists():
+    berkas = cari_berkas("hasil_clustering.csv")
+    if berkas is not None:
         h = pd.read_csv(berkas, index_col=0)
         if set(h.index) == set(bersih.index) and {"CLUSTER", "TINGKAT_RAWAN"} <= set(h.columns):
             return h.loc[bersih.index]
@@ -170,6 +187,14 @@ def proses_bersih():
     d3["penyebab_kebakaran"] = d3["penyebab_kebakaran"].replace(PETA_PENYEBAB)
     return {"awal": n0, "dup": n_dup, "kosong": n_kosong, "bersih": len(d3), "df": d3}
 
+
+hilang = [n for n in WAJIB if cari_berkas(n) is None]
+if hilang:
+    st.error("File data berikut tidak ditemukan di repository: " + ", ".join(f"`{n}`" for n in hilang))
+    ada = sorted(str(p.relative_to(BASE)) for p in BASE.rglob("*.csv"))
+    st.write("File CSV yang terbaca di repository saat ini:", ada if ada else "(tidak ada sama sekali)")
+    st.info("Upload ulang folder `data` beserta isinya ke GitHub (nama file harus sama persis), lalu reboot app.")
+    st.stop()
 
 raw = muat_mentah()
 bersih = muat_bersih()
